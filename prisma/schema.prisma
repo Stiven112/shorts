@@ -1,0 +1,148 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  STAFF
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+enum ImportRowState {
+  SUCCESS
+  FAILED
+  DUPLICATE
+}
+
+enum NotificationPriority {
+  high
+  medium
+  low
+}
+
+enum CaseEventType {
+  STATUS_CHANGED
+  BIOMETRICS_SCHEDULED
+  RFE_SENT
+  INTERVIEW_SCHEDULED
+  CASE_APPROVED
+  CASE_DENIED
+  CARD_PRODUCED
+  CHECK_FAILED
+  SYSTEM_EVENT
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(STAFF)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Case {
+  id                  String              @id @default(cuid())
+  receiptNumber       String              @unique
+  clientName          String
+  caseType            String?
+  notes               String?
+  isActive            Boolean             @default(true)
+  formType            String              @default("Unknown")
+  formCategory        String?
+  submittedDate       DateTime?
+  modifiedDate        DateTime?
+  statusTextEn        String?
+  statusTextEs        String?
+  statusDescriptionEn String?
+  statusDescriptionEs String?
+  currentStatusCode   String?
+  currentStatusText   String?
+  lastCheckedAt       DateTime?
+  lastChangedAt       DateTime?
+  lastCheckError      String?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  statusHistory       CaseStatusHistory[]
+  notifications       Notification[]
+
+  @@index([isActive])
+  @@index([formType])
+}
+
+model CaseStatusHistory {
+  id             String   @id @default(cuid())
+  caseId          String
+  receiptNumber   String
+  statusCode      String?
+  statusText      String
+  eventType       CaseEventType?
+  statusUpdatedAt DateTime?
+  rawPayload      Json
+  checkSucceeded  Boolean  @default(true)
+  errorMessage    String?
+  checkedAt       DateTime @default(now())
+  case            Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId, checkedAt])
+}
+
+model Notification {
+  id           String               @id @default(cuid())
+  caseId        String?
+  receiptNumber String
+  formType     String               @default("Unknown")
+  eventType    CaseEventType
+  priority     NotificationPriority
+  title        String
+  message      String
+  recipient    String?
+  subject      String?
+  body         String?
+  status       NotificationStatus   @default(PENDING)
+  isRead       Boolean              @default(false)
+  createdAt    DateTime             @default(now())
+  sentAt       DateTime?
+  readAt       DateTime?
+  errorMessage String?
+  case         Case?                @relation(fields: [caseId], references: [id], onDelete: SetNull)
+
+  @@index([eventType, priority])
+  @@index([isRead, createdAt])
+  @@index([formType])
+}
+
+model ImportJob {
+  id            String            @id @default(cuid())
+  filename      String
+  uploadedBy    String
+  totalRows     Int               @default(0)
+  successRows   Int               @default(0)
+  failedRows    Int               @default(0)
+  duplicateRows Int               @default(0)
+  createdAt     DateTime          @default(now())
+  rowResults    ImportRowResult[]
+}
+
+model ImportRowResult {
+  id            String        @id @default(cuid())
+  importJobId   String
+  rowNumber     Int
+  receiptNumber String?
+  state         ImportRowState
+  message       String
+  payload       Json?
+  importJob     ImportJob     @relation(fields: [importJobId], references: [id], onDelete: Cascade)
+
+  @@index([importJobId, rowNumber])
+}
